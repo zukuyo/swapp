@@ -239,7 +239,7 @@ window.V4 = (function () {
       const o = CF.cases[id]; return o && (!ver || o.v === ver) ? o.d : undefined;
     }
     if (fn === 'getCases') {
-      const l = (args[0] || []).map(x => String(x).split('|')); await cfCases(l.map(x => x[0]));
+      const l = (args[0] || []).map(x => String(x).split('|')); l.forEach(([id, ver]) => { const o = CF.cases[id]; if (o && ver && o.v !== ver) delete CF.cases[id]; }); /* 手元の写しが古い版なら取り直す（2026-11-29 先読みを広げた：古いままだと Google へ読みに行ってしまう） */ await cfCases(l.map(x => x[0]));
       const out = l.map(([id, ver]) => { const o = CF.cases[id]; return o && (!ver || o.v === ver) ? { id, v: ver || '', d: o.d, chan: o.chan } : null; });
       return out.every(x => x === null) ? undefined : out;
     }
