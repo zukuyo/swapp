@@ -16,3 +16,22 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(key).then(r => { if (r) { e.waitUntil(net.catch(() => { })); return r; } return net; })
     .catch(() => new Response('オフラインです', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })));
 });
+
+// ===== iPhoneのホーム画面のアイコンに未読の数と通知（2026-11-29 天田さん）。送るのは自宅Mac の写す係（cfsync.mjs）=====
+// 届く中身：{ t: 題, b: 本文（ふつうは空）, n: アイコンの数, id: 1件のときの案件ID, u: 開く入口のアドレス }。名前・お客さまの文は入れない
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (er) { d = { t: '新しい連絡が届きました' }; }
+  const n = Number(d.n || 0), nav = self.navigator;
+  const badge = nav && nav.setAppBadge ? (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => { }) : Promise.resolve();
+  // iPhoneは届いたら必ず通知を出す決まり（出さないと宛先が止められる）。前の通知は同じ tag で置き換え、ロック画面に溜めない
+  e.waitUntil(Promise.all([badge, self.registration.showNotification(d.t || '新しい連絡が届きました', { body: d.b || '', tag: 'swapp-new', renotify: true, icon: '../apple-touch-icon.png', data: { id: d.id || '', u: d.u || '' } })]));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const d = e.notification.data || {}, base = d.u || new URL('./', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => x.url.indexOf(new URL('./', self.registration.scope).href) === 0) || cs[0];
+    if (c) { c.postMessage({ t: 'swapp:push-open', id: d.id || '' }); return c.focus ? c.focus() : c; } // 開いていれば、その画面で案件（何件かならチャット）を開く
+    const u = new URL(base); if (d.id) u.searchParams.set('id', d.id); return self.clients.openWindow(u.href);
+  }));
+});
