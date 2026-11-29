@@ -108,9 +108,17 @@ window.V4 = (function () {
     try { const l = await latest(); if (l.b === gb) { lsSet('v4lag', ''); await netBin(l); } else lsSet('v4lag', gb); } catch (e) { }
   }
 
+  // 束が追いついたか（版は日時の番号なので、同じか新しい束が出ていればよい）。false＝まだ（v3 で開く）、null＝手元の束でよい、ほか＝取った束
+  async function lagFix() {
+    const l = await Promise.race([latest().catch(() => null), new Promise(ok => setTimeout(() => ok(null), 2000))]);
+    if (!l || !(Number(l.b) >= Number(W.lag))) return false;
+    lsSet('v4lag', ''); if (l.b === lsGet('v4bin')) return null;
+    try { stg('新しい版を取っています'); const b = await netBin(l); W.nb = 1; return b; } catch (e) { return false; }
+  }
   async function start(fromCache) {
     if (W.started) return; const ak = lsGet('v4ak'); if (!ak) return;
     let buf = await cachedBin(), boot = null;
+    if (W.lag) { W.lagP = W.lagP || lagFix(); const nb = await W.lagP; if (W.started) return; if (nb === false) { toV3(''); return; } if (nb) buf = nb; }
     // 2026-11-28 天田さん「最新じゃないものだったら逆に見せない方がマシ」：Cloudflare から最新の一覧を取ってから出す。取れなければ受け渡し役（Google）の一覧を待つ
     // 2026-11-29 天田さん「起動しなおしても版の更新が反映されるの遅くなった」：一覧と同時に「新しい版があるか」も見て、あればその束を取ってから開く（なければ今までどおり。答えが遅いときは一覧のあと0.3秒まで待ち（0.1秒では、知らせが0.26秒かかった回に間に合わなかった）、間に合わなければ今までどおり次に開くときに効く）
     let lp = null; if (fromCache) { if (!buf) return; lp = latest().catch(() => null); try { stg('最新の一覧を取っています'); boot = await cfSync(); W.tcf = Math.round(performance.now()); } catch (e) { console.warn('Cloudflare', e); return; } }
@@ -270,10 +278,7 @@ window.V4 = (function () {
     if (W.off) return false;
     if (IS_V3 && lsGet('v4on') !== '1') { W.off = true; return false; } // v3 の入口：名前のない人は今の形のまま
     K = lsGet('k'); if (!K) return false;
-    if (lsGet('v4lag') && lsGet('v4lag') === lsGet('v4build')) { // 束が追いついていない：今回は v3。追いついたかは裏で見る
-      latest().then(l => { if (Number(l.b) >= Number(lsGet('v4lag'))) { lsSet('v4lag', ''); netBin(l).catch(() => { }); } }).catch(() => { }); /* 版は日時の番号なので、同じか新しい束が出ていれば戻す（2026-11-28 ぴったり同じを待っていて、公開が続くと v3 のままになった） */
-      W.off = true; return false;
-    }
+    if (lsGet('v4lag') && lsGet('v4lag') === lsGet('v4build')) W.lag = lsGet('v4lag'); /* 前に開いたとき束が追いついていなかった：開く前に束が出たかを見て、出ていれば取って Ver4 で、まだなら v3 で開く（start の lagFix。2026-11-29 前は毎回 v3 で開いて裏で取っていたので、公開のたびに1回遅い v3 になっていた） */
     document.getElementById('gate').classList.remove('on');
     bridge(); start(true);
     return true;
