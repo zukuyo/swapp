@@ -27,9 +27,10 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (er) { d = { t: '新しい連絡が届きました' }; }
   const n = Number(d.n || 0), nav = self.navigator;
-  const badge = nav && nav.setAppBadge ? (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => { }) : Promise.resolve();
+  /* n がない通知（SNS予約の「上げる時間です」など）はアイコンの数を変えない（2026-11-29） */
+  const badge = nav && nav.setAppBadge && d.n !== undefined ? (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => { }) : Promise.resolve();
   // iPhoneは届いたら必ず通知を出す決まり（出さないと宛先が止められる）。前の通知は同じ tag で置き換え、ロック画面に溜めない
-  e.waitUntil(Promise.all([badge, self.registration.showNotification(d.t || '新しい連絡が届きました', { body: d.b || '', tag: 'swapp-new', renotify: true, icon: '../apple-touch-icon.png', data: { id: d.id || '', u: d.u || '' } })]));
+  e.waitUntil(Promise.all([badge, self.registration.showNotification(d.t || '新しい連絡が届きました', { body: d.b || '', tag: d.tag || 'swapp-new', renotify: true, icon: '../apple-touch-icon.png', data: { id: d.id || '', u: d.u || '' } })]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
