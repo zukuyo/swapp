@@ -112,9 +112,9 @@ window.V4 = (function () {
     if (W.started) return; const ak = lsGet('v4ak'); if (!ak) return;
     let buf = await cachedBin(), boot = null;
     // 2026-11-28 天田さん「最新じゃないものだったら逆に見せない方がマシ」：Cloudflare から最新の一覧を取ってから出す。取れなければ受け渡し役（Google）の一覧を待つ
-    // 2026-11-29 天田さん「起動しなおしても版の更新が反映されるの遅くなった」：一覧と同時に「新しい版があるか」も見て、あればその束を取ってから開く（なければ今までどおり。答えが遅いときは一覧のあと0.1秒だけ待ち、間に合わなければ今までどおり次に開くときに効く）
+    // 2026-11-29 天田さん「起動しなおしても版の更新が反映されるの遅くなった」：一覧と同時に「新しい版があるか」も見て、あればその束を取ってから開く（なければ今までどおり。答えが遅いときは一覧のあと0.3秒まで待ち（0.1秒では、知らせが0.26秒かかった回に間に合わなかった）、間に合わなければ今までどおり次に開くときに効く）
     let lp = null; if (fromCache) { if (!buf) return; lp = latest().catch(() => null); try { stg('最新の一覧を取っています'); boot = await cfSync(); W.tcf = Math.round(performance.now()); } catch (e) { console.warn('Cloudflare', e); return; } }
-    if (lp && !W.started) { const l = await Promise.race([lp, new Promise(ok => setTimeout(() => ok(null), 100))]); if (l && l.b && l.f && l.b !== lsGet('v4bin') && !W.started) { try { stg('新しい版を取っています'); buf = await netBin(l); W.nb = 1; } catch (e) { } } }
+    if (lp && !W.started) { const l = await Promise.race([lp, new Promise(ok => setTimeout(() => ok(null), 300))]); if (l && l.b && l.f && l.b !== lsGet('v4bin') && !W.started) { try { stg('新しい版を取っています'); buf = await netBin(l); W.nb = 1; } catch (e) { } } }
     if (W.started) return; W.started = true; W.cached = false;
     try {
       stg('束を取っています'); if (!buf) buf = await netBin();
