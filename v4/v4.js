@@ -26,10 +26,17 @@ window.V4 = (function () {
   const lsGet = k => { try { return localStorage.getItem('swapp.' + k) || ''; } catch (e) { return ''; } };
   const lsSet = (k, v) => { try { v ? localStorage.setItem('swapp.' + k, v) : localStorage.removeItem('swapp.' + k); } catch (e) { } };
 
+  // 古い写しを先に出している間の帯（画面のいちばん上。最新が届いたら消える。2026-11-30）
+  function staleBand(ms, failed) {
+    let x = document.getElementById('v4stale'); if (!ms) { if (x) x.remove(); return; }
+    if (!x) { x = document.createElement('div'); x.id = 'v4stale'; x.setAttribute('role', 'status'); x.style.cssText = 'position:fixed;top:calc(6px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;background:rgba(28,28,30,.82);color:#fff;font-size:12px;line-height:1.4;padding:5px 12px;border-radius:999px;white-space:nowrap'; document.body.appendChild(x); }
+    const m = Math.max(1, Math.round(ms / 60000)), t = m >= 60 ? Math.floor(m / 60) + '時間' + (m % 60 ? m % 60 + '分' : '') : m + '分';
+    x.textContent = t + '前の内容です（' + (failed ? '最新が読めませんでした' : '最新を読み込み中') + '）';
+  }
   // ===== 受け渡し役 =====
   W.call = function (fn, args, s, f, u) {
     if (CF_READ.includes(fn) && cfOk()) { // スピード計画フェーズ2：読む呼び出しは Cloudflare から。読めなければ Google へ
-      cfRoute(fn, args).then(r => { if (r === undefined) return W.call0(fn, args, s, f, u); if (BOOT_FN.includes(fn) && W.tr && !W.tf) { W.tf = Math.round(performance.now()); logFresh(); } if (s) try { s(r, u); } catch (e) { console.error(e); } })
+      cfRoute(fn, args).then(r => { if (r === undefined) return W.call0(fn, args, s, f, u); const old = CF.stale; CF.stale = 0; if (old) { staleBand(old); CF.down = Date.now() + 60000; setTimeout(() => W.call0(fn, args, (r2, u2) => { staleBand(0); if (s) s(r2, u2); }, () => staleBand(old, 1), u), 0); } if (BOOT_FN.includes(fn) && W.tr && !W.tf) { W.tf = Math.round(performance.now()); logFresh(); } if (s) try { s(r, u); } catch (e) { console.error(e); } })
         .catch(e => { CF.down = Date.now() + 60000; console.warn('Cloudflare', e); W.call0(fn, args, s, f, u); });
       return;
     }
@@ -222,7 +229,10 @@ window.V4 = (function () {
   async function cfSync() {
     const ks = lsGet('v4ks'), ku = lsGet('v4ku'); if (!ks || !ku) throw new Error('鍵がありません');
     const st = cfLoad(), j = await cfPost('/sync', { since: st.v }, 4000);
-    if (!(Date.now() - (j.at || 0) < CF_FRESH)) throw new Error('Cloudflare の写しが古い'); // 自宅Mac が止まっているかもしれない：古い中身を最新として見せず Google から読む
+    const age = Date.now() - (j.at || 0); CF.stale = 0;
+    /* 自宅Mac が止まっているかもしれない。開いた直後の1回だけ、古い写しを「◯分前」の帯つきで先に出し、裏で Google から最新を読む（2026-11-30 天田さん「それでよろ」）。
+       2回目からと、1日より古い写しは今までどおり Google から読む（新しい一覧のあとに古い一覧へ戻って見えないように） */
+    if (!(age < CF_FRESH)) { if (W.tf || age > 86400000) throw new Error('Cloudflare の写しが古い'); CF.stale = age; }
     await Promise.all(j.items.map(async it => {
       const k = it.k;
       if (k === 'LM') st.LM = await unseal(it.data, ks);
