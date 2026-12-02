@@ -203,7 +203,7 @@ window.V4 = (function () {
   /* 書いたあと90秒は Google から読む操作（共有の一覧・案件を変えるもの）。2026-11-29：前は「読む以外は全部」としていて、読むだけの cmtList などでも知らせが止まった。
      ここにない書き込みは、自宅Mac が5〜10秒で Cloudflare に写すので、自分の操作が見えるまで数秒待つだけ */
   const QUICKW = ['saveField', 'decideProposal', 'saveStatusAs', 'lagDismiss', 'setCompany', 'addCase']; // App.html の RUN_QUICK と同じ
-  const WRITES = ['saveField', 'saveStatusAs', 'decideProposal', 'lagDismiss', 'saveMemo', 'deleteMemo', 'setAssignee', 'setFlag', 'setNoReply', 'setTask', 'taskHand', 'addIdea', 'setIdea',
+  const WRITES = ['saveField', 'saveStatusAs', 'decideProposal', 'lagDismiss', 'saveMemo', 'deleteMemo', 'setAssignee', 'setFlag', 'setNoReply', 'setTask', 'setTaskText', 'taskHand', 'addIdea', 'setIdea',
     'setCaseDate', 'saveSite', 'siteShare', 'saveHand', 'saveRel', 'setCompany', 'addCase', 'caseMerge', 'msgMove', 'msgCopy', 'umAssign', 'umAssignMsgs', 'umNewCase', 'umNote', 'umAiUndo',
     'cmtAdd', 'cmtDel', 'addFeedback', 'fbDecide', 'replyFeedback', 'schedOp', 'quoteSave', 'sendReply', 'chSend', 'inboxSend', 'cancelPlan', 'caseFileAdd', 'caseAlbumAdd', 'peopleOp', 'setNoGon', 'keepOff'];
   const CF = { st: null, keys: {}, cases: {}, dirty: 0, down: 0 };
