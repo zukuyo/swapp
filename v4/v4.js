@@ -196,7 +196,7 @@ window.V4 = (function () {
   // 自宅Mac（cfsync.mjs）が Google から写して暗号にしたもの。共通の鍵（v4ks）と自分の鍵（v4ku）は受け渡し役が渡す
   const API = 'https://swapp-api.laude-master.workers.dev';
   const CF_READ = ['listCases', 'listAuto', 'getCase', 'getCases', 'prefetch', 'pulse'];
-  const RO = CF_READ.concat(['schedRange', 'uiPart', 'quoteList', 'replyChannels', 'takeNotices', 'searchLogs', 'inboxList', 'inboxThread', 'offlinePack', 'filesAll', 'logOpen', 'logErr', 'logTiming', 'ping', 'fixSeenLog',
+  const RO = CF_READ.concat(['schedRange', 'uiPart', 'quoteList', 'replyChannels', 'takeNotices', 'searchLogs', 'inboxList', 'inboxThread', 'chatTalks', 'talkHide', 'offlinePack', 'filesAll', 'logOpen', 'logErr', 'logTiming', 'ping', 'fixSeenLog',
     /* 自分の画面の中だけで済む書き込み（既読・設定・並び順・知らせの既読など）は、書いたあとも Cloudflare から読んでよい。
        2026-11-29：案件を開くたびの既読（setSeen）で90秒ずっと Google から読み、知らせ係の知らせも止まっていた */
     'setSeen', 'setPrefs', 'setFileOrder', 'tblSet', 'setMemoLen', 'setSchFill', 'setSchMap', 'setMemoOwn', 'popDone', 'popAct', 'askAnswer', 'siteNotified']);
@@ -204,7 +204,7 @@ window.V4 = (function () {
      ここにない書き込みは、自宅Mac が5〜10秒で Cloudflare に写すので、自分の操作が見えるまで数秒待つだけ */
   const QUICKW = ['saveField', 'decideProposal', 'saveStatusAs', 'lagDismiss', 'setCompany', 'addCase']; // App.html の RUN_QUICK と同じ
   const WRITES = ['saveField', 'saveStatusAs', 'decideProposal', 'lagDismiss', 'saveMemo', 'deleteMemo', 'setAssignee', 'setFlag', 'setNoReply', 'setTask', 'setTaskText', 'taskHand', 'addIdea', 'setIdea',
-    'setCaseDate', 'saveSite', 'siteShare', 'saveHand', 'saveRel', 'setCompany', 'addCase', 'caseMerge', 'msgMove', 'msgCopy', 'umAssign', 'umAssignMsgs', 'umNewCase', 'umNote', 'umAiUndo',
+    'setCaseDate', 'saveSite', 'siteShare', 'saveHand', 'saveRel', 'setCompany', 'addCase', 'caseMerge', 'msgMove', 'msgCopy', 'umAssign', 'umAssignMsgs', 'umNewCase', 'talkCase', 'marksBulk', 'umNote', 'umAiUndo',
     'cmtAdd', 'cmtDel', 'addFeedback', 'fbDecide', 'replyFeedback', 'schedOp', 'quoteSave', 'sendReply', 'chSend', 'inboxSend', 'cancelPlan', 'caseFileAdd', 'caseAlbumAdd', 'peopleOp', 'setNoGon', 'keepOff'];
   const CF = { st: null, keys: {}, cases: {}, dirty: 0, down: 0 };
   W.cf = CF; // 調べる用（診断・内蔵ブラウザから中の様子を見る）
