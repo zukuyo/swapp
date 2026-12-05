@@ -197,7 +197,7 @@
   // 見るだけの控え（off.js。2026-11-20）：ネットがないときは、端末に取っておいた案件の要点を出す
   try { if (!h.get('i') && S.get('k')) SWOFF.start(); } catch (er) { }
 </script>
-<script>/* 天田の箱への切り替え（2026-12-06 天田さん「未読は混ぜない。箱の未読は切り替えボタンに色を変えて」）。天田さんの画面（Ver4 が覚えている名前）か、この端末で箱を開いたことがあるときに出す（2026-12-06 天田さん「いつも出るように」。梅木さん・畑山さんの画面には出ない）。shortcut: 数は箱を最後に開いたときのもの。いつも新しくするなら、知らせ係が箱の数も配る */
-(function(){try{var j=JSON.parse(localStorage.getItem('swapp_box')||'null');if(!j&&localStorage.getItem('swapp.v4who')!=='天田')return;j=j||{n:0};var n=Number(j.n)||0,HREF='../box/',TXT='天田の箱'+(n?'  '+n:''),BG=n?'#f59e0b':'#e5e7eb',FG=n?'#fff':'#374151';var a=document.createElement('a');a.href=HREF;a.textContent=TXT;a.style.cssText='position:fixed;top:14px;left:196px;z-index:9998;padding:3px 9px;border-radius:999px;font:600 11px -apple-system,sans-serif;text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.15);background:'+BG+';color:'+FG;document.body.appendChild(a);}catch(e){}})();</script>
+<script>/* 天田の箱（2026-12-06）：切り替えボタンはアプリの見出しの中（AppShell の boxSwInit）。ここは箱の未読の数を覚えて渡すのと、行き来だけ。同じ zukuyo.github.io なので控えを共有できる */
+(function(){try{var BOX=false;window.addEventListener('message',function(e){var o=String(e.origin||'');if(!(o===location.origin||/^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|script\.google\.com)$/.test(o)))return;var d=e.data;if(typeof d!=='string')return;var m=d.match(/^swapp:boxn:(\d+)$/);if(m&&BOX){localStorage.setItem('swapp_box',JSON.stringify({n:Number(m[1]),at:Date.now()}));return;}if(d==='swapp:boxask'){var j=null;try{j=JSON.parse(localStorage.getItem('swapp_box')||'null');}catch(_){}try{e.source.postMessage('swapp:boxcount:'+((j&&Number(j.n))||0),o==='null'?'*':o);}catch(_){}return;}if(d==='swapp:go:box')location.href='../box/';if(d==='swapp:go:sw')location.href='../v3/';});}catch(e){}})();</script>
 </body>
 </html>
