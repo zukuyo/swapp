@@ -145,7 +145,7 @@ window.V4 = (function () {
     const v = {
       key: JSON.stringify(K), who: JSON.stringify(lsGet('v4who')), dev: JSON.stringify(dev),
       boot: JSON.stringify(b).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ''),
-      canWrite: lsGet('v4cw') ? 'true' : 'false', canSend: lsGet('v4cs') ? 'true' : 'false',
+      canWrite: lsGet('v4cw') ? 'true' : 'false', canSend: lsGet('v4cs') ? 'true' : 'false', box: 'false', /* 天田の箱は v4 を使わない（2026-12-06） */
       solo: JSON.stringify(/^[a-z]{2,10}$/.test(so) ? so : ''), ui3: 'true'
     };
     Object.keys(v).forEach(k => { html = html.split('@@SWAPP_' + k + '@@').join(v[k]); });
