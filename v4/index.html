@@ -224,6 +224,6 @@
   try { if (!h.get('i') && S.get('k')) SWOFF.start(); } catch (er) { }
 </script>
 <script>/* 天田の箱への切り替え（2026-12-06 天田さん「未読は混ぜない。箱の未読は切り替えボタンに色を変えて」）。この端末で箱を開いたことがあるときだけ出す（梅木さん・畑山さんの端末には出ない）。shortcut: 数は箱を最後に開いたときのもの。いつも新しくするなら、知らせ係が箱の数も配る */
-(function(){try{var j=JSON.parse(localStorage.getItem('swapp_box')||'null');if(!j)return;var n=Number(j.n)||0,HREF='../box/',TXT='天田の箱'+(n?'  '+n:''),BG=n?'#f59e0b':'#e5e7eb',FG=n?'#fff':'#374151';var a=document.createElement('a');a.href=HREF;a.textContent=TXT;a.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9998;padding:4px 12px;border-radius:999px;font:600 12px -apple-system,sans-serif;text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.15);background:'+BG+';color:'+FG;document.body.appendChild(a);}catch(e){}})();</script>
+(function(){try{var j=JSON.parse(localStorage.getItem('swapp_box')||'null');if(!j)return;var n=Number(j.n)||0,HREF='../box/',TXT='天田の箱'+(n?'  '+n:''),BG=n?'#f59e0b':'#e5e7eb',FG=n?'#fff':'#374151';var a=document.createElement('a');a.href=HREF;a.textContent=TXT;a.style.cssText='position:fixed;top:12px;right:52px;z-index:9998;padding:4px 12px;border-radius:999px;font:600 12px -apple-system,sans-serif;text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.15);background:'+BG+';color:'+FG;document.body.appendChild(a);}catch(e){}})();</script>
 </body>
 </html>
