@@ -2,7 +2,7 @@
 // アプリ（Googleの画面）が30分ごとに渡してくる案件の要点と、「控えに入れる」で渡してくるファイルを、この端末の中（IndexedDB）に取っておく。
 // ネットがないとき・アプリが開かないときは、それを「〇時〇分時点」として見せる。見るだけで、書く・送るはできない
 (function () {
-  const DB = 'swapp-off', esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const DB = /\/box\//.test(location.pathname) ? 'swapp-off-box' : 'swapp-off', /* 天田の箱の控えは別に（2026-12-06） */ esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let dbp = null;
   // 2：案件の画面の写し（snaps）を足した（2026-11-21 天田さん「オフラインでもこの画面の情報は全て保存されてて、おなじ表示形式でみれるように」）
   const db = () => dbp || (dbp = new Promise((ok, ng) => { const r = indexedDB.open(DB, 2); r.onupgradeneeded = () => { const d = r.result, has = n => d.objectStoreNames.contains(n); if (!has('kv')) d.createObjectStore('kv'); if (!has('files')) d.createObjectStore('files', { keyPath: 'id' }); if (!has('snaps')) d.createObjectStore('snaps', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); }));

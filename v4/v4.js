@@ -6,11 +6,15 @@
 window.V4 = (function () {
   /* v3 の入口からも読み込めるように（梅木さん・畑山さんへの展開の準備。2026-11-29）：束などの置き場所は v4.js のある場所を基準にする。
      v3 の入口では、Google の設定 V4_USERS に名前がある人だけ新しい仕組みで開く（印 swapp.v4on。今の形で開いたときに Google が教える） */
-  const BASE = (() => { try { return new URL('./', document.currentScript.src).href; } catch (e) { return './'; } })();
-  const IS_V3 = !/\/v4\//.test(location.pathname);
+  /* 天田の箱（2026-12-06 天田さん「箱も早いやつに」）：/box/ で開いたら、束は箱の置き場（箱の鍵で暗号にしたもの）、一覧は箱だけの Cloudflare（swapp-box-api）、
+     端末の控えは「swapp.box.」で分ける（同じ zukuyo.github.io の中なので、分けないと SoundWich の控えと混ざる） */
+  const BOXP = /\/box\//.test(location.pathname), LSP = BOXP ? 'swapp.box.' : 'swapp.';
+  const BASE = BOXP ? new URL('./', location.href).href : (() => { try { return new URL('./', document.currentScript.src).href; } catch (e) { return './'; } })();
+  const IS_V3 = !/\/(v4|box)\//.test(location.pathname);
+  const CACHE = BOXP ? 'swapp-box' : 'swapp-v4';
   const GORG = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
   const BOOT_FN = ['listCases', 'listAuto', 'refreshAll'];
-  const W = window.SW4 = { src: null, org: '', q: [], pend: {}, id: 0, tb: 0, tr: 0, tf: 0, cached: false, started: false, off: false };
+  const W = window.SW4 = { lsp: /\/box\//.test(location.pathname) ? 'box:' : '', src: null, org: '', q: [], pend: {}, id: 0, tb: 0, tr: 0, tf: 0, cached: false, started: false, off: false };
   let K = '', br = null;
   // どこで止まったかを画面に出す（2026-11-28 iPhoneのSafariでロード画面のまま止まり、Googleに何も届いていなかったため）
   W.stage = '始め'; const stg = s => { W.stage = s; };
@@ -23,8 +27,8 @@ window.V4 = (function () {
     setTimeout(showStage, 1000);
   }
   setTimeout(showStage, 10000);
-  const lsGet = k => { try { return localStorage.getItem('swapp.' + k) || ''; } catch (e) { return ''; } };
-  const lsSet = (k, v) => { try { v ? localStorage.setItem('swapp.' + k, v) : localStorage.removeItem('swapp.' + k); } catch (e) { } };
+  const lsGet = k => { try { return localStorage.getItem(k === 'k' ? 'swapp.k' : LSP + k) || ''; } catch (e) { return ''; } }; /* 合言葉（k）は入口ページと同じ場所 */
+  const lsSet = (k, v) => { const kk = k === 'k' ? 'swapp.k' : LSP + k; try { v ? localStorage.setItem(kk, v) : localStorage.removeItem(kk); } catch (e) { } };
 
   // 古い写しを先に出している間の帯（画面のいちばん上。最新が届いたら消える。2026-11-30）
   function staleBand(ms, failed) {
@@ -92,21 +96,21 @@ window.V4 = (function () {
   }
 
   // ===== 前回の一覧・画面の束 =====
-  function saveBoot(v) { setTimeout(() => { try { const c = Object.assign({}, v); delete c.srv; delete c.stale; localStorage.setItem('swapp.v4boot', JSON.stringify(c)); } catch (e) { } }, 0); }
-  function loadBoot() { try { return JSON.parse(localStorage.getItem('swapp.v4boot') || 'null'); } catch (e) { return null; } }
+  function saveBoot(v) { setTimeout(() => { try { const c = Object.assign({}, v); delete c.srv; delete c.stale; localStorage.setItem(LSP + 'v4boot', JSON.stringify(c)); } catch (e) { } }, 0); }
+  function loadBoot() { try { return JSON.parse(localStorage.getItem(LSP + 'v4boot') || 'null'); } catch (e) { return null; } }
   const hex = s => new Uint8Array(s.match(/../g).map(x => parseInt(x, 16)));
   async function openBin(buf, ak) {
     const key = await crypto.subtle.importKey('raw', hex(ak), 'AES-GCM', false, ['decrypt']);
     const b = new Uint8Array(buf), gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
     return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   }
-  async function cachedBin() { try { const c = await caches.open('swapp-v4'); const r = await c.match('app.bin'); return r ? await r.arrayBuffer() : null; } catch (e) { return null; } }
+  async function cachedBin() { try { const c = await caches.open(CACHE); const r = await c.match('app.bin'); return r ? await r.arrayBuffer() : null; } catch (e) { return null; } }
   const latest = async () => (await fetch(BASE + 'latest.json?t=' + Date.now(), { cache: 'no-store' })).json();
   async function netBin(l) {
     l = l || await latest();
     const r = await fetch(BASE + l.f); if (!r.ok) throw new Error('束がありません');
     const buf = await r.arrayBuffer();
-    try { const c = await caches.open('swapp-v4'); await c.put('app.bin', new Response(buf)); lsSet('v4bin', l.b); } catch (e) { }
+    try { const c = await caches.open(CACHE); await c.put('app.bin', new Response(buf)); lsSet('v4bin', l.b); } catch (e) { }
     return buf;
   }
   // Googleの版と束の版をそろえる。新しい束があれば次に開くときのために取っておく。束が追いついていなければ、次からは v3 で開く（古い画面を出さない）
@@ -145,7 +149,7 @@ window.V4 = (function () {
     const v = {
       key: JSON.stringify(K), who: JSON.stringify(lsGet('v4who')), dev: JSON.stringify(dev),
       boot: JSON.stringify(b).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ''),
-      canWrite: lsGet('v4cw') ? 'true' : 'false', canSend: lsGet('v4cs') ? 'true' : 'false', box: 'false', /* 天田の箱は v4 を使わない（2026-12-06） */
+      canWrite: lsGet('v4cw') ? 'true' : 'false', canSend: lsGet('v4cs') ? 'true' : 'false', box: BOXP ? 'true' : 'false',
       solo: JSON.stringify(/^[a-z]{2,10}$/.test(so) ? so : ''), ui3: 'true'
     };
     Object.keys(v).forEach(k => { html = html.split('@@SWAPP_' + k + '@@').join(v[k]); });
@@ -169,6 +173,7 @@ window.V4 = (function () {
   // 画面の中で google.script.* の代わりをする（中身は親の受け渡し役に流す。url・history は入口ページのアドレスを使う。Googleの画面のときと同じ）
   function shimFn() {
     var P = window.parent.SW4;
+    if (P && P.lsp) { try { var L = window.localStorage, X = P.lsp; Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: function (k) { return L.getItem(X + k); }, setItem: function (k, v) { L.setItem(X + k, v); }, removeItem: function (k) { L.removeItem(X + k); } } }); } catch (e) { } } /* 天田の箱：アプリの控えを「box:」付きにして SoundWich と分ける */
     function prm() { var o = {}; new URLSearchParams(window.parent.location.search).forEach(function (v, k) { o[k] = v; }); return o; }
     function runner() {
       var s, f, u; var p = new Proxy({}, { get: function (_, n) {
@@ -194,7 +199,7 @@ window.V4 = (function () {
 
   // ===== スピード計画フェーズ2（2026-11-28。母艦 01_経営/SWAPP_スピード計画.md）：一覧・案件の中身は Cloudflare に暗号で置いてある =====
   // 自宅Mac（cfsync.mjs）が Google から写して暗号にしたもの。共通の鍵（v4ks）と自分の鍵（v4ku）は受け渡し役が渡す
-  const API = 'https://swapp-api.laude-master.workers.dev';
+  const API = BOXP ? 'https://swapp-box-api.laude-master.workers.dev' : 'https://swapp-api.laude-master.workers.dev';
   const CF_READ = ['listCases', 'listAuto', 'getCase', 'getCases', 'prefetch', 'pulse'];
   const RO = CF_READ.concat(['schedRange', 'uiPart', 'quoteList', 'replyChannels', 'takeNotices', 'searchLogs', 'inboxList', 'inboxThread', 'chatTalks', 'talkHide', 'offlinePack', 'filesAll', 'logOpen', 'logErr', 'logTiming', 'ping', 'fixSeenLog',
     /* 自分の画面の中だけで済む書き込み（既読・設定・並び順・知らせの既読など）は、書いたあとも Cloudflare から読んでよい。
@@ -221,11 +226,11 @@ window.V4 = (function () {
     try { const r = await fetch(API + path, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { k: K, d: dev })), signal: ac.signal }); const j = await r.json(); if (!j.ok) throw new Error('Cloudflare：' + (j.error || r.status)); return j; } finally { clearTimeout(tm); }
   }
   function cfLoad() {
-    if (!CF.st) { try { CF.st = JSON.parse(localStorage.getItem('swapp.cfst') || 'null'); } catch (e) { CF.st = null; } }
+    if (!CF.st) { try { CF.st = JSON.parse(localStorage.getItem(LSP + 'cfst') || 'null'); } catch (e) { CF.st = null; } }
     if (!CF.st || CF.st.who !== lsGet('v4who')) CF.st = { v: 0, L: {}, LM: null, U: null, who: lsGet('v4who') };
     return CF.st;
   }
-  function cfSave() { setTimeout(() => { try { localStorage.setItem('swapp.cfst', JSON.stringify(CF.st)); } catch (e) { } }, 0); }
+  function cfSave() { setTimeout(() => { try { localStorage.setItem(LSP + 'cfst', JSON.stringify(CF.st)); } catch (e) { } }, 0); }
   async function cfSync() {
     const ks = lsGet('v4ks'), ku = lsGet('v4ku'); if (!ks || !ku) throw new Error('鍵がありません');
     const st = cfLoad(), j = await cfPost('/sync', { since: st.v }, 4000);
