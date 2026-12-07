@@ -104,13 +104,16 @@ window.V4 = (function () {
     const b = new Uint8Array(buf), gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
     return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   }
-  async function cachedBin() { try { const c = await caches.open(CACHE); const r = await c.match('app.bin'); return r ? await r.arrayBuffer() : null; } catch (e) { return null; } }
+  // 束の控えは入口ページ（v3・v4・cal…）に関係なく1か所（BIN）に置き、控えた束の版（x-b）が「持っている版」（v4bin）と同じときだけ使う。
+  // 2026-12-08：前は 'app.bin' を入口ページごとの場所に置いていたのに v4bin は全部で1つだったので、カレンダー（cal）で新しい束を取ると、v3 は古い束を開き続けていた
+  const BIN = BASE + 'app.bin';
+  async function cachedBin() { try { const c = await caches.open(CACHE); const r = await c.match(BIN); return r && r.headers.get('x-b') && r.headers.get('x-b') === lsGet('v4bin') ? await r.arrayBuffer() : null; } catch (e) { return null; } }
   const latest = async () => (await fetch(BASE + 'latest.json?t=' + Date.now(), { cache: 'no-store' })).json();
   async function netBin(l) {
     l = l || await latest();
     const r = await fetch(BASE + l.f); if (!r.ok) throw new Error('束がありません');
     const buf = await r.arrayBuffer();
-    try { const c = await caches.open(CACHE); await c.put('app.bin', new Response(buf)); lsSet('v4bin', l.b); } catch (e) { }
+    try { const c = await caches.open(CACHE); await c.put(BIN, new Response(buf, { headers: { 'x-b': String(l.b) } })); lsSet('v4bin', l.b); (await c.keys()).forEach(k => { if (k.url !== BIN) c.delete(k); }); } catch (e) { }
     return buf;
   }
   // Googleの版と束の版をそろえる。新しい束があれば次に開くときのために取っておく。束が追いついていなければ、次からは v3 で開く（古い画面を出さない）
