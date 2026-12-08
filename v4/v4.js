@@ -258,17 +258,20 @@ window.V4 = (function () {
     const want = ids.filter(id => !CF.cases[id]);
     if (want.length) { const j = await cfPost('/cases', { ids: want.slice(0, 40) }, 4000); await Promise.all(j.items.map(async it => { if (it.data) CF.cases[it.k.slice(2)] = await unseal(it.data, lsGet('v4ks')); })); }
   }
+  /* 写しの版と画面の版が同じか。写す係（cfsync.mjs）の版に画面の末尾 '~s2' が抜けていた間に置いた写しは、末尾なしでも同じとみなす（2026-12-08）。
+     shortcut: 末尾なしの写しは 12/06 より前の形（グループのアイコン gicon が無い）の可能性がある。全部の案件が一度書き直されたら外す */
+  const cfVerOk = (v, ver) => !ver || v === ver || (v + '~s2') === ver;
   async function cfRoute(fn, args) {
     if (fn === 'listCases' || fn === 'listAuto') { const r = await cfSync(); if (r === undefined && fn === 'listAuto') CF.dirty = Math.max(CF.dirty, Date.now() + 5000); return r; }
     if (fn === 'pulse') { const j = await cfPost('/ver', {}, 3000); if (!(Date.now() - (j.at || 0) < CF_FRESH)) return undefined; const lm = (CF.st && CF.st.LM) || {}; return 'cf' + j.v + '\t' + (lm.build || '') + '\t' + (lm.force || ''); }
     if (fn === 'prefetch') { const ids = (args[0] || []).map(x => String(x).split('|')[0]); cfCases(ids).catch(() => { }); return true; }
     if (fn === 'getCase') {
       const id = String(args[0] || ''), ver = String(args[1] || ''); delete CF.cases[id]; await cfCases([id]);
-      const o = CF.cases[id]; return o && (!ver || o.v === ver) ? o.d : undefined;
+      const o = CF.cases[id]; return o && cfVerOk(o.v, ver) ? o.d : undefined;
     }
     if (fn === 'getCases') {
-      const l = (args[0] || []).map(x => String(x).split('|')); l.forEach(([id, ver]) => { const o = CF.cases[id]; if (o && ver && o.v !== ver) delete CF.cases[id]; }); /* 手元の写しが古い版なら取り直す（2026-11-29 先読みを広げた：古いままだと Google へ読みに行ってしまう） */ await cfCases(l.map(x => x[0]));
-      const out = l.map(([id, ver]) => { const o = CF.cases[id]; return o && (!ver || o.v === ver) ? { id, v: ver || '', d: o.d, chan: o.chan } : null; });
+      const l = (args[0] || []).map(x => String(x).split('|')); l.forEach(([id, ver]) => { const o = CF.cases[id]; if (o && !cfVerOk(o.v, ver)) delete CF.cases[id]; }); /* 手元の写しが古い版なら取り直す（2026-11-29 先読みを広げた：古いままだと Google へ読みに行ってしまう） */ await cfCases(l.map(x => x[0]));
+      const out = l.map(([id, ver]) => { const o = CF.cases[id]; return o && cfVerOk(o.v, ver) ? { id, v: ver || '', d: o.d, chan: o.chan } : null; });
       return out.every(x => x === null) ? undefined : out;
     }
     return undefined;
