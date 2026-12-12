@@ -213,7 +213,7 @@ window.V4 = (function () {
   const QUICKW = ['saveField', 'decideProposal', 'saveStatusAs', 'lagDismiss', 'setCompany', 'addCase']; // App.html の RUN_QUICK と同じ
   const WRITES = ['saveField', 'saveStatusAs', 'decideProposal', 'lagDismiss', 'saveMemo', 'deleteMemo', 'setAssignee', 'setFlag', 'setNoReply', 'setTask', 'setTaskText', 'taskHand', 'addIdea', 'setIdea',
     'setCaseDate', 'saveSite', 'siteShare', 'saveHand', 'saveRel', 'setCompany', 'addCase', 'caseMerge', 'msgMove', 'msgCopy', 'umAssign', 'umAssignMsgs', 'umNewCase', 'talkCase', 'marksBulk', 'umNote', 'umAiUndo',
-    'cmtAdd', 'cmtDel', 'addFeedback', 'fbDecide', 'replyFeedback', 'schedOp', 'quoteSave', 'sendReply', 'chSend', 'inboxSend', 'cancelPlan', 'caseFileAdd', 'caseAlbumAdd', 'peopleOp', 'setNoGon', 'keepOff'];
+    'cmtAdd', 'cmtDel', 'addFeedback', 'fbDecide', 'replyFeedback', 'schedOp', 'quoteSave', 'sendReply', 'chSend', 'inboxSend', 'cancelPlan', 'caseFileAdd', 'caseAlbumAdd', 'peopleOp', 'setNoGon', 'keepOff', 'calSet'];
   const CF = { st: null, keys: {}, cases: {}, dirty: 0, down: 0 };
   W.cf = CF; // 調べる用（診断・内蔵ブラウザから中の様子を見る）
   const CF_FRESH = 180000; // 最後に写してから3分を超えたら古いとみなす（写すのはふだん45〜60秒ごと）
