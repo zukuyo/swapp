@@ -29,7 +29,7 @@
   let READY = false;
   function onMsg(e) {
     const d = e.data;
-    if (d === 'swapp:ready') { try { e.source.postMessage({ t: 'swapp:boot', o: Math.round(performance.timeOrigin), now: Date.now(), ms: Math.round(performance.now()), sp: !!document.getElementById('sp') }, '*'); } catch (er) { } READY = true; whenFree(hide); sendInfo(e.source, e.origin); return; } // 押さなくてもアプリに戻す（2026-11-28 天田さん）。ファイルを見ている途中だけ、閉じてから戻す
+    if (d === 'swapp:ready') { try { e.source.postMessage({ t: 'swapp:boot', o: Math.round(performance.timeOrigin), now: Date.now(), ms: Math.round(performance.now()), sp: !!document.getElementById('sp'), stuck: stuckTake() }, '*'); } catch (er) { } READY = true; whenFree(hide); sendInfo(e.source, e.origin); return; } // 押さなくてもアプリに戻す（2026-11-28 天田さん）。ファイルを見ている途中だけ、閉じてから戻す
     if (!d || typeof d !== 'object') return;
     const reply = m => { try { e.source.postMessage(m, e.origin); } catch (er) { } };
     if (d.t === 'swapp:pack' && d.pack) { kvPut('pack', d.pack).catch(() => { }); prune(d.pack.ids); }
@@ -126,8 +126,12 @@
   const hm = ms => { const x = new Date(ms); return (x.getMonth() + 1) + '/' + x.getDate() + ' ' + String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
   const telA = s => esc(s).replace(/(\+?\d[\d\-‐ー−]{8,14}\d)/g, m => '<a href="tel:' + m.replace(/[^\d+]/g, '') + '">' + m + '</a>');
   const hh = h => h == null ? '' : String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
+  /* 「アプリが開かない」で出したときに、どこで止まっていたかを端末に残す。次にアプリが開いたら、アプリがサーバーの記録（画面のエラー）へ送る（2026-12-21 受信箱「一回これになるともうつながらず、再起動したら繋がるのがいやだな」） */
+  function stuckInfo() { const w = window.SW4 || {}; return { st: w.stage || '', src: w.src ? 1 : 0, off: w.off ? 1 : 0, on: navigator.onLine ? 1 : 0, ms: Math.round(performance.now()), re: /[?&]re=/.test(location.search) ? 1 : 0, vis: document.visibilityState }; }
+  function stuckKeep() { try { const o = stuckInfo(); o.at = new Date().toISOString().slice(5, 16); localStorage.setItem('swapp.stuck', JSON.stringify(o)); } catch (e) { } }
+  function stuckTake() { try { const s = localStorage.getItem('swapp.stuck') || ''; localStorage.removeItem('swapp.stuck'); return s; } catch (e) { return ''; } }
   function show(why) {
-    V.why = why || V.why;
+    V.why = why || V.why; if (V.why === '遅い') stuckKeep();
     Promise.all([kvGet('pack').catch(() => null), fAll().catch(() => []), sAll().catch(() => []), kvGet('css').catch(() => null)]).then(([p, fs, ss, cs]) => {
       P = p; FILES = fs || []; SNAPS = {}; (ss || []).forEach(x => { SNAPS[x.id] = x; }); CSS = cs; el.classList.add('on'); bar.classList.remove('on');
       const s = document.getElementById('sp'); if (s) s.remove();
@@ -169,7 +173,7 @@
     const old = P && Date.now() - P.at > 24 * 3600000;
     if (OK_TABS.indexOf(V.tab) < 0) V.tab = 'home';
     const head = '<div class="oh"><img class="lg" src="../apple-touch-icon.png" alt=""><b>SoundWich <span class="ver">Ver3</span></b>' + (READY ? '<span class="lk" id="offBack">アプリに戻る</span>' : '<span class="lk" id="offRe">つなぎ直す</span>') +
-      '<div class="at' + (old ? ' old' : '') + '"><span class="pill">' + (P ? (old ? '古いオフライン保存・' : 'オフライン保存・') + hm(P.at) + ' 時点' : 'まだオフライン保存がありません') + '</span><span>' + (V.why === '圏外' ? 'ネットにつながっていません。見るだけで、書く・送るはできません' : V.why === '起動' ? '最新を読み込んでいます（準備ができたら切り替わります）' : 'アプリが開かないので、オフライン保存した分を出しています') + '</span></div></div>';
+      '<div class="at' + (old ? ' old' : '') + '"><span class="pill">' + (P ? (old ? '古いオフライン保存・' : 'オフライン保存・') + hm(P.at) + ' 時点' : 'まだオフライン保存がありません') + '</span><span>' + (V.why === '圏外' ? 'ネットにつながっていません。見るだけで、書く・送るはできません' : V.why === '起動' ? '最新を読み込んでいます（準備ができたら切り替わります）' : 'アプリが開かないので、オフライン保存した分を出しています' + (V.why === '遅い' && window.SW4 && SW4.stage && !SW4.off ? '（止まった所：' + esc(SW4.stage) + '）' : '')) + '</span></div></div>';
     let body = '';
     const snap = V.tab === 'case' && V.id && SNAPS[V.id] && CSS ? SNAPS[V.id] : null;
     if (snap) body = '<div class="snapbar"><span class="lk" data-back="1">‹ 戻る</span><span>アプリと同じ画面の写し・' + esc(hm(snap.at)) + ' 時点。見るだけです</span></div><iframe class="snapf" id="offSnap" title="案件の画面"></iframe>';
@@ -183,7 +187,7 @@
     if (snap) mountSnap(snap);
     el.querySelector('.nv').onclick = e => { const t = e.target.closest('[data-t]'); if (!t) return; if (t.classList.contains('na')) { offToast('ネットがないと使えません'); return; } V.tab = t.dataset.t; V.id = ''; draw(); };
     const bk = document.getElementById('offBack'); if (bk) bk.onclick = hide;
-    const re = document.getElementById('offRe'); if (re) re.onclick = () => location.reload();
+    const re = document.getElementById('offRe'); if (re) re.onclick = () => { re.textContent = 'つなぎ直しています…'; const q = new URLSearchParams(location.search); q.set('re', Date.now().toString(36)); location.replace(location.pathname + '?' + q.toString() + location.hash); };
     document.getElementById('offB').onclick = e => {
       const c = e.target.closest('[data-c]'); if (c) { V.from = V.tab; V.tab = 'case'; V.id = c.dataset.c; draw(); document.getElementById('offB').scrollTop = 0; return; }
       const f = e.target.closest('[data-f]'); if (f) openFile(f.dataset.f);
