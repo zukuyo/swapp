@@ -104,6 +104,7 @@
 #off .day{display:flex;gap:10px;align-items:center;background:#0f3d5e;border-radius:12px;padding:12px 14px;margin:8px 0;cursor:pointer}
 #off .day em{font-style:normal;background:#5ac8c4;color:#0b2233;font-weight:700;font-size:12px;border-radius:7px;padding:3px 8px;flex:none}
 #off .day b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#offptr{position:fixed;left:0;right:0;z-index:5;text-align:center;color:#aeaeb2;font-size:12.5px;opacity:0;pointer-events:none}
 #offtoast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:#3a3a3c;color:#f2f2f7;font-size:13px;padding:9px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.4);white-space:nowrap;pointer-events:none;transition:opacity .2s}
 #off .ob.snap{padding:0;display:flex;flex-direction:column;overflow:hidden}
 #off .snapbar{flex:none;display:flex;gap:12px;align-items:center;padding:8px 16px;font-size:12px;color:#aeaeb2;border-bottom:1px solid #38383a}
@@ -127,9 +128,24 @@
   const telA = s => esc(s).replace(/(\+?\d[\d\-‐ー−]{8,14}\d)/g, m => '<a href="tel:' + m.replace(/[^\d+]/g, '') + '">' + m + '</a>');
   const hh = h => h == null ? '' : String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
   /* 「アプリが開かない」で出したときに、どこで止まっていたかを端末に残す。次にアプリが開いたら、アプリがサーバーの記録（画面のエラー）へ送る（2026-12-21 受信箱「一回これになるともうつながらず、再起動したら繋がるのがいやだな」） */
-  function stuckInfo() { const w = window.SW4 || {}; return { st: w.stage || '', src: w.src ? 1 : 0, off: w.off ? 1 : 0, on: navigator.onLine ? 1 : 0, ms: Math.round(performance.now()), re: /[?&]re=/.test(location.search) ? 1 : 0, vis: document.visibilityState }; }
+  function stuckInfo() { const w = window.SW4 || {}; return { st: w.trail || w.stage || '', src: w.src ? 1 : 0, off: w.off ? 1 : 0, on: navigator.onLine ? 1 : 0, ms: Math.round(performance.now()), re: /[?&]re=/.test(location.search) ? 1 : 0, vis: document.visibilityState }; }
   function stuckKeep() { try { const o = stuckInfo(); o.at = new Date().toISOString().slice(5, 16); localStorage.setItem('swapp.stuck', JSON.stringify(o)); } catch (e) { } }
   function stuckTake() { try { const s = localStorage.getItem('swapp.stuck') || ''; localStorage.removeItem('swapp.stuck'); return s; } catch (e) { return ''; } }
+  function reconnect(re) { if (re) re.textContent = 'つなぎ直しています…'; const q = new URLSearchParams(location.search); q.set('re', Date.now().toString(36)); location.replace(location.pathname + '?' + q.toString() + location.hash); }
+  /* いちばん上で下へ引っぱって離すと、つなぎ直す（2026-12-21 受信箱「ここで下にぐーっとふりっくしたら更新できるようにして欲しい」）。アプリの準備ができていれば、アプリに戻る */
+  let py = null, pd = 0;
+  const ptr = document.createElement('div'); ptr.id = 'offptr'; ptr.setAttribute('role', 'status'); document.body.appendChild(ptr);
+  const ptrOff = () => { py = null; pd = 0; ptr.style.opacity = 0; const b = document.getElementById('offB'); if (b) { b.style.transition = 'transform .2s'; b.style.transform = ''; } };
+  el.addEventListener('touchstart', e => { const b = document.getElementById('offB'); py = b && b.contains(e.target) && !b.classList.contains('snap') && b.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; pd = 0; if (b) b.style.transition = ''; }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (py === null) return; const b = document.getElementById('offB'); pd = e.touches[0].clientY - py;
+    if (pd <= 0 || !b || b.scrollTop > 0) { if (pd < -4) ptrOff(); return; }
+    if (pd < 8) return; /* 指の小さな揺れは押しただけとみなす */
+    if (e.cancelable) e.preventDefault(); const y = Math.min(90, pd * .5); b.style.transform = 'translateY(' + y + 'px)';
+    ptr.style.top = (b.getBoundingClientRect().top - y + 12) + 'px'; ptr.style.opacity = Math.min(1, y / 45); ptr.textContent = pd >= 120 ? '離すとつなぎ直します' : '下へ引っぱるとつなぎ直します';
+  }, { passive: false });
+  el.addEventListener('touchend', () => { const go = py !== null && pd >= 120; ptrOff(); if (!go) return; if (READY) { whenFree(hide); return; } offToast('つなぎ直しています…'); reconnect(document.getElementById('offRe')); });
+  el.addEventListener('touchcancel', ptrOff);
   function show(why) {
     V.why = why || V.why; if (V.why === '遅い') stuckKeep();
     Promise.all([kvGet('pack').catch(() => null), fAll().catch(() => []), sAll().catch(() => []), kvGet('css').catch(() => null)]).then(([p, fs, ss, cs]) => {
@@ -187,7 +203,7 @@
     if (snap) mountSnap(snap);
     el.querySelector('.nv').onclick = e => { const t = e.target.closest('[data-t]'); if (!t) return; if (t.classList.contains('na')) { offToast('ネットがないと使えません'); return; } V.tab = t.dataset.t; V.id = ''; draw(); };
     const bk = document.getElementById('offBack'); if (bk) bk.onclick = hide;
-    const re = document.getElementById('offRe'); if (re) re.onclick = () => { re.textContent = 'つなぎ直しています…'; const q = new URLSearchParams(location.search); q.set('re', Date.now().toString(36)); location.replace(location.pathname + '?' + q.toString() + location.hash); };
+    const re = document.getElementById('offRe'); if (re) re.onclick = () => reconnect(re);
     document.getElementById('offB').onclick = e => {
       const c = e.target.closest('[data-c]'); if (c) { V.from = V.tab; V.tab = 'case'; V.id = c.dataset.c; draw(); document.getElementById('offB').scrollTop = 0; return; }
       const f = e.target.closest('[data-f]'); if (f) openFile(f.dataset.f);

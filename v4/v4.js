@@ -17,7 +17,8 @@ window.V4 = (function () {
   const W = window.SW4 = { lsp: /\/box\//.test(location.pathname) ? 'box:' : '', src: null, org: '', q: [], pend: {}, id: 0, tb: 0, tr: 0, tf: 0, cached: false, started: false, off: false };
   let K = '', br = null;
   // どこで止まったかを画面に出す（2026-11-28 iPhoneのSafariでロード画面のまま止まり、Googleに何も届いていなかったため）
-  W.stage = '始め'; const stg = s => { W.stage = s; };
+  W.stage = '始め'; const stg = s => { W.stage = s; W.stAt = performance.now(); W.trail = ((W.trail ? W.trail + ' → ' : '') + s + ' ' + (performance.now() / 1000).toFixed(1)).slice(-160); }; /* 通ってきた段階と秒も残す（「つながった」が前の段階を上書きして、どこで止まったか分からなかった。2026-12-22） */
+  const within = (p, ms) => Promise.race([p, new Promise((ok, ng) => setTimeout(() => ng(new Error('時間切れ')), ms))]);
   window.addEventListener('error', e => { stg('エラー：' + (e.message || e)); });
   window.addEventListener('unhandledrejection', e => { stg('エラー：' + ((e.reason && e.reason.message) || e.reason)); });
   function showStage() {
@@ -85,11 +86,13 @@ window.V4 = (function () {
       W.q.splice(0).forEach(m => { if (W.early && BOOT_FN.includes(m.fn) && m.fn !== 'refreshAll') { const r = W.early; W.early = null; W.done({ id: m.id, ok: 1, r }); } else W.post(m); });
       checkBin(d.build);
       if (!W.started) start(false);
+      /* つながったのに画面が10秒出ないときは、止まったままにせず今の形（v3）で開き直す（2026-12-22 受信箱。「止まった所：つながった」のまま進まなかった） */
+      const wd = setInterval(() => { if (W.tr || W.off) { clearInterval(wd); return; } if (performance.now() - W.stAt < 10000) return; clearInterval(wd); stg('画面が出ないので開き直し'); toV3(''); }, 1000); /* 10秒は最後に進んだ所から数える */
     } else if (d.t === 'swapp:res') W.done(d);
   });
   // v3 の開き方に戻す（受け渡し役・試しの画面を片付けてから）
   function toV3(msg) {
-    W.off = true; W.started = true;
+    W.off = true; W.started = true; W.src = null; // 片付けたつなぎへ書き込みを送らない
     ['app'].forEach(id => { const x = document.getElementById(id); if (x) x.remove(); });
     if (br) { br.remove(); br = null; }
     if (msg) { lsSet('k', ''); gate(msg); } else open();
@@ -107,13 +110,13 @@ window.V4 = (function () {
   // 束の控えは入口ページ（v3・v4・cal…）に関係なく1か所（BIN）に置き、控えた束の版（x-b）が「持っている版」（v4bin）と同じときだけ使う。
   // 2026-12-08：前は 'app.bin' を入口ページごとの場所に置いていたのに v4bin は全部で1つだったので、カレンダー（cal）で新しい束を取ると、v3 は古い束を開き続けていた
   const BIN = BASE + 'app.bin';
-  async function cachedBin() { try { const c = await caches.open(CACHE); const r = await c.match(BIN); return r && r.headers.get('x-b') && r.headers.get('x-b') === lsGet('v4bin') ? await r.arrayBuffer() : null; } catch (e) { return null; } }
+  async function cachedBin() { try { return await within((async () => { const c = await caches.open(CACHE); const r = await c.match(BIN); return r && r.headers.get('x-b') && r.headers.get('x-b') === lsGet('v4bin') ? await r.arrayBuffer() : null; })(), 3000); } catch (e) { return null; } } /* 端末の控えが答えないときは3秒であきらめて取り直す（2026-12-22） */
   const latest = async () => (await fetch(BASE + 'latest.json?t=' + Date.now(), { cache: 'no-store' })).json();
   async function netBin(l) {
     l = l || await latest();
     const r = await fetch(BASE + l.f); if (!r.ok) throw new Error('束がありません');
     const buf = await r.arrayBuffer();
-    try { const c = await caches.open(CACHE); await c.put(BIN, new Response(buf, { headers: { 'x-b': String(l.b) } })); lsSet('v4bin', l.b); (await c.keys()).forEach(k => { if (k.url !== BIN) c.delete(k); }); } catch (e) { }
+    try { await within((async () => { const c = await caches.open(CACHE); await c.put(BIN, new Response(buf, { headers: { 'x-b': String(l.b) } })); lsSet('v4bin', l.b); (await c.keys()).forEach(k => { if (k.url !== BIN) c.delete(k); }); })(), 3000); } catch (e) { }
     return buf;
   }
   // Googleの版と束の版をそろえる。新しい束があれば次に開くときのために取っておく。束が追いついていなければ、次からは v3 で開く（古い画面を出さない）
@@ -143,9 +146,10 @@ window.V4 = (function () {
       stg('束を開いています'); let html; try { html = await openBin(buf, ak); } catch (e) { buf = await netBin(); html = await openBin(buf, ak); }
       stg('一覧を待っています'); if (!boot) { try { boot = await cfSync(); } catch (e) { boot = await new Promise((ok, ng) => W.call0('listCases', [{ __k: K, __d: dev }], ok, ng)); } }
       stg('画面を描いています'); render(html, boot);
-    } catch (e) { console.error(e); stg('エラー：' + (e && e.message || e)); W.started = false; setTimeout(() => { if (!W.tr) toV3(''); }, 20000); }
+    } catch (e) { console.error(e); if (W.off) return; stg('エラー：' + (e && e.message || e)); W.started = false; setTimeout(() => { if (!W.tr && !W.off) toV3(''); }, 20000); }
   }
   function render(html, boot) {
+    if (W.off) return; // 今の形（v3）で開き直したあとに、遅れて終わった準備で上に重ねない（書いたものが届かない画面になる。2026-12-22）
     const b = Object.assign({}, boot); if (W.cached) b.stale = 1;
     b.srv = { t0: 0, l: 0, url: EXEC, b: lsGet('v4bin') || lsGet('v4build') };
     const so = new URLSearchParams(location.search).get('solo') || '';
