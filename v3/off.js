@@ -286,7 +286,8 @@
     if (!navigator.onLine) { show('圏外'); return; }
     // 開いた直後に控えを先に見せるのはやめた（2026-11-20 天田さん「この控えの時間なしでいいや、やっぱり起動画面に戻して」）。ふだんは今までの起動画面のまま。
     // 電波が弱くて12秒たってもアプリが開かないときだけ、控えがあれば出す。アプリが開いたら自動で消える
-    setTimeout(() => { if (READY || el.classList.contains('on')) return; kvGet('pack').then(p => { if (p && !READY) show('遅い'); }).catch(() => { }); }, 12000);
+    // 12秒は画面が見えている間だけ数える（2026-12-24）。開いてすぐ別のアプリへ移ると、裏にいる間に「アプリが開かない」になり、戻るとこの画面が出ていた
+    let n = 0; document.addEventListener('visibilitychange', () => { n = 0; }); const t = setInterval(() => { if (READY || el.classList.contains('on')) { clearInterval(t); return; } if (document.visibilityState !== 'visible') return; if (++n < 12) return; clearInterval(t); kvGet('pack').then(p => { if (p && !READY) show('遅い'); }).catch(() => { }); }, 1000);
   }
   window.addEventListener('offline', () => { if (!el.classList.contains('on')) bar.classList.add('on'); });
   // 圏外で出したあと電波が戻ったら、押さなくてもつなぎ直す（2026-11-28 天田さん「押さなくても繋げたらなってほしい」）。ファイルを見ている途中だけ、閉じてから

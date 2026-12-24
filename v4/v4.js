@@ -19,6 +19,8 @@ window.V4 = (function () {
   // どこで止まったかを画面に出す（2026-11-28 iPhoneのSafariでロード画面のまま止まり、Googleに何も届いていなかったため）
   W.stage = '始め'; const stg = s => { W.stage = s; W.stAt = performance.now(); W.trail = ((W.trail ? W.trail + ' → ' : '') + s + ' ' + (performance.now() / 1000).toFixed(1)).slice(-160); }; /* 通ってきた段階と秒も残す（「つながった」が前の段階を上書きして、どこで止まったか分からなかった。2026-12-22） */
   const within = (p, ms) => Promise.race([p, new Promise((ok, ng) => setTimeout(() => ng(new Error('時間切れ')), ms))]);
+  /* 画面が見えている間だけ秒を数える時計（2026-12-24）。開いてすぐ別のアプリへ移ると、裏で止まっていた時間まで「画面が出ない」と数え、戻った瞬間に遅い v3 で開き直していた（梅木さんの iPhone で 893 秒の記録）。裏に回ったら数え直す（刻みの間に凍ることがあるので、裏に回った知らせでも0に戻す）。key の値が変わったときも数え直す */
+  const seenFor = (sec, fn, key) => { let n = 0, k = key && key(); const z = () => { n = 0; }; document.addEventListener('visibilitychange', z); const t = setInterval(() => { if (document.visibilityState !== 'visible') return; if (key && key() !== k) { k = key(); n = 0; return; } if (++n < sec) return; clearInterval(t); document.removeEventListener('visibilitychange', z); fn(); }, 1000); };
   window.addEventListener('error', e => { stg('エラー：' + (e.message || e)); });
   window.addEventListener('unhandledrejection', e => { stg('エラー：' + ((e.reason && e.reason.message) || e.reason)); });
   function showStage() {
@@ -73,7 +75,8 @@ window.V4 = (function () {
     stg('つなぎを開いています'); br = document.createElement('iframe'); br.style.display = 'none'; br.title = 'つなぎ';
     br.src = EXEC + '?bridge=1&k=' + encodeURIComponent(K) + '&d=' + encodeURIComponent(dev) + '&ua=' + encodeURIComponent(devName());
     document.body.appendChild(br);
-    setTimeout(() => { if (W.src) return; W.q.splice(0).forEach(m => W.done({ id: m.id, ok: 0, m: 'NetworkError: つなぎが答えません' })); if (!W.tr && !W.off) toV3(''); }, 25000); /* 初めて開く人でつなぎが答えないときは、起動画面のまま止めず今の形で開く（2026-11-29） */
+    setTimeout(() => { if (!W.src) W.q.splice(0).forEach(m => W.done({ id: m.id, ok: 0, m: 'NetworkError: つなぎが答えません' })); }, 25000); /* 待っている呼び出し（保存など）の失敗は、裏にいても必ず返す */
+    seenFor(25, () => { if (!W.src && !W.tr && !W.off) toV3(''); }); /* 初めて開く人でつなぎが答えないときは、起動画面のまま止めず今の形で開く（2026-11-29） */
   }
   window.addEventListener('message', e => {
     if (GORG.test(e.origin) && typeof e.data === 'string' && /^swapp:v4on:[01]$/.test(e.data)) { lsSet('v4on', e.data.slice(-1) === '1' ? '1' : ''); return; } // 今の形で開いたときに Google が「この人は新しい仕組み」と教える
@@ -87,7 +90,7 @@ window.V4 = (function () {
       checkBin(d.build);
       if (!W.started) start(false);
       /* つながったのに画面が10秒出ないときは、止まったままにせず今の形（v3）で開き直す（2026-12-22 受信箱。「止まった所：つながった」のまま進まなかった） */
-      const wd = setInterval(() => { if (W.tr || W.off) { clearInterval(wd); return; } if (performance.now() - W.stAt < 10000) return; clearInterval(wd); stg('画面が出ないので開き直し'); toV3(''); }, 1000); /* 10秒は最後に進んだ所から数える */
+      seenFor(10, () => { if (W.tr || W.off) return; stg('画面が出ないので開き直し'); toV3(''); }, () => W.stAt); /* 10秒は最後に進んだ所から数える */
     } else if (d.t === 'swapp:res') W.done(d);
   });
   // v3 の開き方に戻す（受け渡し役・試しの画面を片付けてから）
@@ -148,7 +151,7 @@ window.V4 = (function () {
       stg('束を開いています'); let html; try { html = await openBin(buf, ak); } catch (e) { buf = await netBin(); html = await openBin(buf, ak); }
       stg('一覧を待っています'); if (!boot) { try { boot = await cfSync(); } catch (e) { boot = await new Promise((ok, ng) => W.call0('listCases', [{ __k: K, __d: dev }], ok, ng)); } }
       stg('画面を描いています'); render(html, boot);
-    } catch (e) { console.error(e); if (W.off) return; stg('エラー：' + (e && e.message || e)); W.started = false; setTimeout(() => { if (!W.tr && !W.off) toV3(''); }, 20000); }
+    } catch (e) { console.error(e); if (W.off) return; stg('エラー：' + (e && e.message || e)); W.started = false; seenFor(20, () => { if (!W.tr && !W.off) toV3(''); }); }
   }
   function render(html, boot) {
     if (W.off) return; // 今の形（v3）で開き直したあとに、遅れて終わった準備で上に重ねない（書いたものが届かない画面になる。2026-12-22）
