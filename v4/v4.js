@@ -55,7 +55,8 @@ window.V4 = (function () {
     // 受け渡し役が一緒に持ってきた最新の一覧があれば、開いた直後の読み直しはそれで答える（往復1回ぶん早い）
     if (W.early && BOOT_FN.includes(fn) && fn !== 'refreshAll') { const r = W.early; W.early = null; setTimeout(() => W.done({ id, ok: 1, r }), 0); return; }
     const m = { t: 'swapp:call', id, fn, args };
-    if (W.src) W.post(m); else W.q.push(m);
+    if (W.src) { W.post(m); return; }
+    W.q.push(m); setTimeout(() => { const i = W.q.indexOf(m); if (i >= 0) { W.q.splice(i, 1); W.done({ id, ok: 0, m: 'NetworkError: つなぎが答えません' }); } }, 25000); /* つなぎが開かないまま後から来た呼び出しも、25秒で失敗を返す（前は返事が来ないままだった。2026-12-26） */
   };
   W.post = function (m) { try { W.src.postMessage(m, W.org); } catch (e) { W.done({ id: m.id, ok: 0, m: 'NetworkError: ' + e }); } };
   W.done = function (d) {
@@ -167,10 +168,14 @@ window.V4 = (function () {
     Object.keys(v).forEach(k => { html = html.split('@@SWAPP_' + k + '@@').join(v[k]); });
     const shim = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><script>(' + shimFn.toString() + ')();<\/script>';
     html = html.replace(/<head>/i, '<head>' + shim);
-    const f = document.createElement('iframe'); f.id = 'app'; f.title = 'SoundWich APP'; f.allow = 'clipboard-read; clipboard-write';
-    f.addEventListener('load', () => setTimeout(spOff, 15000));
-    f.src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-    document.body.appendChild(f);
+    let f; const draw = () => {
+      f = document.createElement('iframe'); f.id = 'app'; f.title = 'SoundWich APP'; f.allow = 'clipboard-read; clipboard-write';
+      f.addEventListener('load', () => setTimeout(spOff, 15000));
+      f.src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      document.body.appendChild(f);
+    }; draw();
+    /* iPhone で、描き始めたまま画面が出ないことがある（12/23 梅木さん・12/26 天田さん）。6秒で1回だけ描き直す。0.1秒おくのは、ちょうど今届いた「準備できた」を先に受け取るため */
+    seenFor(6, () => setTimeout(() => { if (W.tr || W.off) return; stg('画面を描き直しています'); f.remove(); draw(); }, 100));
     window.addEventListener('message', function rd(e) { if (e.source === f.contentWindow && e.data === 'swapp:ready') { W.tr = Math.round(performance.now()); window.removeEventListener('message', rd); setTimeout(cfLive, 500); setTimeout(newsTry, 600); } });
   }
   /* Ver4 のお知らせ（2026-11-29 天田さん「二人に実装する時、いっかいめだけ」「システムの中に残さないように」）。梅木さん・畑山さんだけ、端末ごとに1回。
