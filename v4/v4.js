@@ -130,22 +130,24 @@ window.V4 = (function () {
   }
 
   // 束が追いついたか（版は日時の番号なので、同じか新しい束が出ていればよい）。false＝まだ（v3 で開く）、null＝手元の束でよい、ほか＝取った束
-  async function lagFix() {
+  /* 新しい束は5秒だけ待つ。届かなければ手元の束で開き、取り込みは裏で続けて次に開くときに使う（前は上限がなく、12秒の「アプリが開かない」まで止まった。2026-12-27 天田さんの Mac） */
+  const soonBin = (l, has) => has ? within(netBin(l), 5000) : netBin(l);
+  async function lagFix(has) {
     const l = await Promise.race([latest().catch(() => null), new Promise(ok => setTimeout(() => ok(null), 2000))]);
     if (!l || !(Number(l.b) >= Number(W.lag))) return false;
     lsSet('v4lag', ''); if (l.b === lsGet('v4bin')) return null;
-    try { stg('新しい版を取っています'); const b = await netBin(l); W.nb = 1; return b; } catch (e) { return false; }
+    try { stg('新しい版を取っています'); const b = await soonBin(l, has); W.nb = 1; return b; } catch (e) { return has ? 'old' : false; }
   }
   // その版が公開から30分以内か（版は日本時間の日時の番号）。束を作れない Mac から公開したときは束が来ないままなので、30分を過ぎたら今までどおり v3 で開く
   function lagNew(b) { const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(b || ''); return !!m && Math.abs(Date.now() - Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + '+09:00')) < 1800000; }
   async function start(fromCache) {
     if (W.started) return; const ak = lsGet('v4ak'); if (!ak) return;
     let buf = await cachedBin(), boot = null;
-    if (W.lag) { W.lagP = W.lagP || lagFix(); const nb = await W.lagP; if (W.started) return; if (nb === false && !lagNew(W.lag)) { toV3(''); return; } if (nb) buf = nb; else if (nb === false) W.old = 1; } /* 公開したて（30分以内）は v3 に替えず、手元の束のまま開く。v3 は読み込みに10秒以上かかり、その間まっ黒に見えた（2026-12-22 天田さん「なおしておいて」） */
+    if (W.lag) { W.lagP = W.lagP || lagFix(!!buf); const nb = await W.lagP; if (W.started) return; if (nb === false && !lagNew(W.lag)) { toV3(''); return; } if (nb === false || nb === 'old') W.old = 1; else if (nb) buf = nb; } /* 公開したて（30分以内）は v3 に替えず、手元の束のまま開く。v3 は読み込みに10秒以上かかり、その間まっ黒に見えた（2026-12-22 天田さん「なおしておいて」） */
     // 2026-11-28 天田さん「最新じゃないものだったら逆に見せない方がマシ」：Cloudflare から最新の一覧を取ってから出す。取れなければ受け渡し役（Google）の一覧を待つ
     // 2026-11-29 天田さん「起動しなおしても版の更新が反映されるの遅くなった」：一覧と同時に「新しい版があるか」も見て、あればその束を取ってから開く（なければ今までどおり。答えが遅いときは一覧のあと0.3秒まで待ち（0.1秒では、知らせが0.26秒かかった回に間に合わなかった）、間に合わなければ今までどおり次に開くときに効く）
     let lp = null; if (fromCache) { if (!buf) return; lp = latest().catch(() => null); try { stg('最新の一覧を取っています'); boot = await cfSync(); W.tcf = Math.round(performance.now()); } catch (e) { console.warn('Cloudflare', e); return; } }
-    if (lp && !W.started) { const l = await Promise.race([lp, new Promise(ok => setTimeout(() => ok(null), 300))]); if (l && l.b && l.f && l.b !== lsGet('v4bin') && !W.started) { try { stg('新しい版を取っています'); buf = await netBin(l); W.nb = 1; } catch (e) { } } }
+    if (lp && !W.started) { const l = await Promise.race([lp, new Promise(ok => setTimeout(() => ok(null), 300))]); if (l && l.b && l.f && l.b !== lsGet('v4bin') && !W.started) { const had = lsGet('v4bin'); try { stg('新しい版を取っています'); buf = await soonBin(l, true); W.nb = 1; } catch (e) { W.ob = had; } } }
     if (W.started) return; W.started = true; W.cached = false;
     try {
       stg('束を取っています'); if (!buf) buf = await netBin();
@@ -157,7 +159,7 @@ window.V4 = (function () {
   function render(html, boot) {
     if (W.off) return; // 今の形（v3）で開き直したあとに、遅れて終わった準備で上に重ねない（書いたものが届かない画面になる。2026-12-22）
     const b = Object.assign({}, boot); if (W.cached) b.stale = 1;
-    b.srv = { t0: 0, l: 0, url: EXEC, b: (W.old && W.lag) || lsGet('v4bin') || lsGet('v4build') }; /* 束が追いついていない間は Google の版を名乗る：急ぎの版の知らせで、束が出るまで何度も開き直さないように */
+    b.srv = { t0: 0, l: 0, url: EXEC, b: (W.old && W.lag) || W.ob || lsGet('v4bin') || lsGet('v4build') }; /* 束が追いついていない間は Google の版を名乗る：急ぎの版の知らせで、束が出るまで何度も開き直さないように */
     const so = new URLSearchParams(location.search).get('solo') || '';
     const v = {
       key: JSON.stringify(K), who: JSON.stringify(lsGet('v4who')), dev: JSON.stringify(dev),
